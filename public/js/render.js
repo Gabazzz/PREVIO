@@ -194,12 +194,20 @@ export function renderDashboardData() {
   // Avisa no "Saldo total" (agora o sublabel) quando boa parte dele já está
   // comprometida com contas fixas futuras — é esse valor que varia, "Livre"
   // já é o número líquido em destaque.
-  const commitRatio = stats.currentBalance > 0 ? stats.committedFixed / stats.currentBalance : 0;
+  const commitRatio = stats.currentBalance > 0 ? stats.committedFixedFull / stats.currentBalance : 0;
   if (commitRatio > 0.3) {
     DOM.metricBalance.className = 'metric-sub-value warning';
   } else {
     DOM.metricBalance.className = 'metric-sub-value safe';
   }
+
+  // Saldo Pós-Compromissos: "e se eu pagasse hoje tudo que ainda vai vencer
+  // este mês?" — conservador de propósito, pode ficar negativo sem problema,
+  // já que isso é esperado no começo do mês antes da renda entrar.
+  animateNumber(DOM.metricPostCommitments, stats.postCommitmentsBalance, formatBRL);
+  DOM.metricPostCommitments.className = stats.postCommitmentsBalance < 0
+    ? 'metric-sub-value warning'
+    : 'metric-sub-value safe';
 
   // Variable burn rate
   animateNumber(DOM.metricBurnrate, stats.burnRate, (v) => `${formatBRL(v)}/dia`);

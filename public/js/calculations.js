@@ -8,6 +8,8 @@ export let stats = {
   currentBalance: 0,
   freeBalance: 0,
   committedFixed: 0,
+  committedFixedFull: 0,
+  postCommitmentsBalance: 0,
   burnRate: 0,
   burnRate3d: 0,
   burnAccelerating: false,
@@ -93,8 +95,18 @@ export function runCoreCalculations() {
 
   // 2. Committed fixed expenses for current month
   const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  const todayDayOfMonth = today.getDate();
 
+  // Pró-rateado em vez de descontado de uma vez só: no dia T, para uma conta
+  // que vence no dia D, já reservamos V × (T/D) — uma reserva progressiva que
+  // só fica 100% comprometida quando a data de vencimento chega de fato. Sem
+  // isso, no dia 1-2 do mês TODAS as recorrências do mês inteiro (aluguel,
+  // assinaturas etc.) eram descontadas de uma vez do saldo livre, mesmo que a
+  // renda do mês ainda nem tivesse sido lançada — fazendo o saldo livre
+  // despencar artificialmente logo na virada do mês e voltar a subir sozinho
+  // conforme os dias passavam. O pró-rateio suaviza essa curva.
   let committedFixed = 0;
+  let committedFixedFull = 0;
   transactions.forEach(tx => {
     if (tx.type === 'saída' && tx.recurring && !tx.va) {
       const txDate = new Date(tx.date + 'T00:00:00');
@@ -102,13 +114,23 @@ export function runCoreCalculations() {
       const nextOccurrence = new Date(today.getFullYear(), today.getMonth(), dayOfMonth);
       // If the recurring day falls after today, but still within this month
       if (nextOccurrence > today && nextOccurrence <= lastDayOfMonth) {
-        committedFixed += tx.value;
+        committedFixedFull += tx.value;
+        const proratedShare = Math.min(1, todayDayOfMonth / dayOfMonth);
+        committedFixed += tx.value * proratedShare;
       }
     }
   });
 
   stats.committedFixed = committedFixed;
+  // Valor cheio (não pró-rateado), usado no "Saldo Pós-Compromissos" abaixo.
+  stats.committedFixedFull = committedFixedFull;
   stats.freeBalance = stats.currentBalance - committedFixed;
+
+  // "E se eu pagasse hoje tudo que ainda vai vencer este mês?" — número
+  // conservador e separado do "Livre": pode ficar negativo no começo do mês
+  // (quando ainda falta receber a renda), mas isso é esperado e faz parte do
+  // significado dele, então não precisa suavizar com pró-rateio aqui.
+  stats.postCommitmentsBalance = stats.currentBalance - committedFixedFull;
 
   // 3. Get Filter range for burnRate & projections
   const { from, to } = getFilterDateRange();

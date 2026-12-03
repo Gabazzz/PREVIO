@@ -51,6 +51,7 @@ export const DOM = {
 
   metricBalance: document.getElementById('metric-balance'),
   metricFreeBalance: document.getElementById('metric-free-balance'),
+  metricPostCommitments: document.getElementById('metric-post-commitments'),
   metricBurnrate: document.getElementById('metric-burnrate'),
   metricBurnTrend: document.getElementById('metric-burn-trend'),
   metricEnddate: document.getElementById('metric-enddate'),
