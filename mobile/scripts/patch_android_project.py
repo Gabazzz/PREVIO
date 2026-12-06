@@ -93,6 +93,20 @@ def patch_manifest():
     MANIFEST_PATH.write_text(text, encoding="utf-8")
 
 
+def _find_class_brace(content: str, class_decl_pattern: str) -> int:
+    """Returns the index right after the MainActivity class's opening '{',
+    found by scanning forward from the class declaration rather than
+    assuming anything about what (if anything) is already inside it —
+    Capacitor's generated template already has a non-empty onCreate
+    (EdgeToEdge.enable(...)), so a naive "class decl + optional {}" regex
+    swallows that real code and corrupts the file."""
+    m = re.search(class_decl_pattern, content)
+    if not m:
+        return -1
+    brace_idx = content.index("{", m.end())
+    return brace_idx + 1
+
+
 def patch_main_activity():
     java_path = PACKAGE_DIR / "MainActivity.java"
     kt_path = PACKAGE_DIR / "MainActivity.kt"
@@ -104,24 +118,38 @@ def patch_main_activity():
             return
         if "class MainActivity" not in content:
             fail(f"MainActivity.kt não tem o formato esperado:\n{content}")
-        # Insert an onCreate override that registers the plugin before
-        # super.onCreate, Capacitor's documented pattern for local plugins.
-        content = content.replace(
-            "import com.getcapacitor.BridgeActivity",
-            "import android.os.Bundle\nimport com.getcapacitor.BridgeActivity",
-        )
-        content = re.sub(
-            r"class MainActivity\s*:\s*BridgeActivity\(\)\s*\{?\s*\}?",
-            (
-                "class MainActivity : BridgeActivity() {\n"
-                "    override fun onCreate(savedInstanceState: Bundle?) {\n"
+
+        onCreate_re = r"override fun onCreate\(savedInstanceState: Bundle\?\)\s*\{"
+        m = re.search(onCreate_re, content)
+        if m:
+            # An onCreate already exists (e.g. Capacitor's EdgeToEdge setup) —
+            # register the plugin as the first statement inside it, leaving
+            # the existing body intact.
+            insert_at = content.index("{", m.start()) + 1
+            content = (
+                content[:insert_at]
+                + "\n        registerPlugin(AuthBridgePlugin::class.java)"
+                + content[insert_at:]
+            )
+        else:
+            brace_idx = _find_class_brace(content, r"class MainActivity\s*:\s*BridgeActivity\(\)")
+            if brace_idx == -1:
+                fail(f"não encontrei a abertura da classe em MainActivity.kt:\n{content}")
+            if "import android.os.Bundle" not in content:
+                content = content.replace(
+                    "import com.getcapacitor.BridgeActivity",
+                    "import android.os.Bundle\nimport com.getcapacitor.BridgeActivity",
+                )
+                # re-locate brace_idx since the insertion above shifted offsets
+                brace_idx = _find_class_brace(content, r"class MainActivity\s*:\s*BridgeActivity\(\)")
+            new_method = (
+                "\n    override fun onCreate(savedInstanceState: Bundle?) {\n"
                 "        registerPlugin(AuthBridgePlugin::class.java)\n"
                 "        super.onCreate(savedInstanceState)\n"
                 "    }\n"
-                "}\n"
-            ),
-            content,
-        )
+            )
+            content = content[:brace_idx] + new_method + content[brace_idx:]
+
         kt_path.write_text(content, encoding="utf-8")
         print("  + AuthBridgePlugin registrado em MainActivity.kt")
         return
@@ -133,23 +161,38 @@ def patch_main_activity():
             return
         if "class MainActivity" not in content:
             fail(f"MainActivity.java não tem o formato esperado:\n{content}")
-        content = content.replace(
-            "import com.getcapacitor.BridgeActivity;",
-            "import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;",
-        )
-        content = re.sub(
-            r"public class MainActivity extends BridgeActivity\s*\{?\s*\}?",
-            (
-                "public class MainActivity extends BridgeActivity {\n"
-                "    @Override\n"
+
+        onCreate_re = r"(?:protected|public)\s+void\s+onCreate\(Bundle\s+\w+\)\s*\{"
+        m = re.search(onCreate_re, content)
+        if m:
+            # An onCreate already exists (e.g. Capacitor's EdgeToEdge setup) —
+            # register the plugin as the first statement inside it, leaving
+            # the existing body intact.
+            insert_at = content.index("{", m.start()) + 1
+            content = (
+                content[:insert_at]
+                + "\n        registerPlugin(AuthBridgePlugin.class);"
+                + content[insert_at:]
+            )
+        else:
+            brace_idx = _find_class_brace(content, r"public class MainActivity extends BridgeActivity")
+            if brace_idx == -1:
+                fail(f"não encontrei a abertura da classe em MainActivity.java:\n{content}")
+            if "import android.os.Bundle;" not in content:
+                content = content.replace(
+                    "import com.getcapacitor.BridgeActivity;",
+                    "import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;",
+                )
+                brace_idx = _find_class_brace(content, r"public class MainActivity extends BridgeActivity")
+            new_method = (
+                "\n    @Override\n"
                 "    public void onCreate(Bundle savedInstanceState) {\n"
                 "        registerPlugin(AuthBridgePlugin.class);\n"
                 "        super.onCreate(savedInstanceState);\n"
                 "    }\n"
-                "}\n"
-            ),
-            content,
-        )
+            )
+            content = content[:brace_idx] + new_method + content[brace_idx:]
+
         java_path.write_text(content, encoding="utf-8")
         print("  + AuthBridgePlugin registrado em MainActivity.java")
         return
