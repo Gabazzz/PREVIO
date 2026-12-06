@@ -1,12 +1,11 @@
 package app.previo.financas
 
-import android.app.NotificationManager
-import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
