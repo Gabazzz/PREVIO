@@ -10,9 +10,15 @@ import { setupEventListeners } from './events.js';
 import { populateMonthSelector, processAndRenderAll } from './render.js';
 import { initDateFilterState } from './date-filter.js';
 import { setupOfflineListeners, updateOfflineBanner } from './offline-ui.js';
+import { initNativeBridge } from './native-bridge.js';
 
 export async function initApp() {
   document.getElementById('screen-reset-password').style.display = 'none';
+
+  // No-op outside the native Android shell. Set up before the login check so
+  // it's already listening the moment a user signs in, not just when they
+  // were already logged in on app start.
+  initNativeBridge();
 
   // getCurrentUser() falls back to the locally persisted session when there's
   // no network, so a logged-in user reopening the app offline still gets in.

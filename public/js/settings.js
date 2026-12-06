@@ -13,6 +13,7 @@ import { updateOfflineBanner } from './offline-ui.js';
 import { getCategories, getCustomCategories, addCustomCategory, removeCustomCategory } from './categories.js';
 import { getGoals, setGoal } from './goals.js';
 import { notificationsEnabled, enableNotifications, disableNotifications } from './notifications.js';
+import { isNativePlatform, isNotificationAccessGranted, openNotificationAccessSettings, ensurePostNotificationsPermission } from './native-bridge.js';
 
 let activeCategoryManagementType = 'saída';
 
@@ -42,6 +43,7 @@ export async function openSettingsModal() {
   setCategoryManagementType('saída');
   renderGoalsList();
   renderNotificationsToggle();
+  await renderAutoCaptureStatus();
   DOM.modalSettings.classList.add('active');
 }
 
@@ -182,6 +184,27 @@ export async function handleNotificationsToggle() {
     disableNotifications();
   }
   renderNotificationsToggle();
+}
+
+// Automatic Capture (native Android only)
+// -----------------------------------------------------------------------------
+export async function renderAutoCaptureStatus() {
+  if (!isNativePlatform()) {
+    DOM.settingsAutoCaptureSection.style.display = 'none';
+    return;
+  }
+  DOM.settingsAutoCaptureSection.style.display = '';
+  const granted = await isNotificationAccessGranted();
+  DOM.settingsAutoCaptureStatus.textContent = granted ? 'Ativado' : 'Desativado';
+}
+
+export async function handleAutoCaptureSettingsClick() {
+  await ensurePostNotificationsPermission();
+  await openNotificationAccessSettings();
+  // The user grants access in the system Settings screen and returns to the
+  // app afterwards — re-check status now in case they were quick about it,
+  // and again whenever they reopen this modal.
+  await renderAutoCaptureStatus();
 }
 
 function renderRecurringSettingsList() {

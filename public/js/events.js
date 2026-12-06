@@ -15,7 +15,8 @@ import { handleApplyDateFilter } from './date-filter.js';
 import { handleHardReset, submitOnboardingData } from './data.js';
 import {
   openSettingsModal, setCategoryManagementType,
-  handleAddCategory, handleNotificationsToggle
+  handleAddCategory, handleNotificationsToggle,
+  handleAutoCaptureSettingsClick
 } from './settings.js';
 import { logout } from './auth.js';
 
@@ -179,4 +180,9 @@ export function setupEventListeners() {
 
   // Settings — proactive notifications toggle
   DOM.settingsNotificationsToggle.addEventListener('change', handleNotificationsToggle);
+
+  // Settings — automatic capture (native Android only)
+  if (DOM.btnAutoCaptureSettings) {
+    DOM.btnAutoCaptureSettings.addEventListener('click', handleAutoCaptureSettingsClick);
+  }
 }

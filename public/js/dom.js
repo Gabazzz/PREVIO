@@ -138,6 +138,11 @@ export const DOM = {
   settingsNotificationsToggle: document.getElementById('settings-notifications-toggle'),
   settingsNotificationsStatus: document.getElementById('settings-notifications-status'),
 
+  // Settings — automatic capture (native Android only)
+  settingsAutoCaptureSection: document.getElementById('settings-auto-capture-section'),
+  settingsAutoCaptureStatus: document.getElementById('settings-auto-capture-status'),
+  btnAutoCaptureSettings: document.getElementById('btn-auto-capture-settings'),
+
   // Analysis — autonomy history chart
   analysisAutonomyChart: document.getElementById('analysis-autonomy-chart'),
   analysisAutonomyHistoryEmpty: document.getElementById('analysis-autonomy-history-empty')
