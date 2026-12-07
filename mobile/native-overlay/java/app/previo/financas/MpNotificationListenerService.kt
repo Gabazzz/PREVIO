@@ -58,6 +58,7 @@ class MpNotificationListenerService : NotificationListenerService() {
 
         const val CHANNEL_ID = "previo_auto_launch"
         const val EXTRA_TRANSACTION_ID = "transaction_id"
+        const val EXTRA_NEEDS_VALUE = "needs_value"
         const val REMOTE_INPUT_KEY = "reply_label"
 
         // Matches "R$ 1.234,56", "R$1,20", "R$ 65" etc.
@@ -81,6 +82,15 @@ class MpNotificationListenerService : NotificationListenerService() {
         )
         private val INCOME_WORDS = listOf(
             "recebeu", "recebido", "depositou", "creditado", "disponível", "caiu"
+        )
+
+        // A stricter subset of OUTGOING_WORDS, specific enough to trust even
+        // without a parsed amount confirming it's really a transaction email
+        // (unlike generic words such as "pago" or "debitado", which are common
+        // enough in unrelated copy that acting on them alone risks false
+        // positives). Used only as the gate for the Gmail no-amount fallback.
+        private val STRONG_OUTGOING_PHRASES = listOf(
+            "foi enviado", "pix enviado", "transferência enviada"
         )
 
         private fun parseAmount(raw: String): Double? {
@@ -154,22 +164,50 @@ class MpNotificationListenerService : NotificationListenerService() {
     // outgoing signal; anything else (including a receiving confirmation
     // that might also arrive by email) is ignored here to avoid duplicating
     // what handleMpAppNotification() already logged.
+    //
+    // Gmail doesn't always include the email's full body in the notification
+    // extras (confirmed on-device: sometimes it's just the subject line, no
+    // amount) — when that happens but the wording still clearly says a
+    // payment was sent, a placeholder draft is logged anyway (value R$0) and
+    // the follow-up notification asks for both the value and the name, so
+    // the event is never silently missed even when the amount can't be
+    // auto-filled.
     private fun handleGmailNotification(sbn: StatusBarNotification) {
         val combined = extractCombinedText(sbn)
         if (combined.isBlank()) return
         if (!combined.contains("mercado pago", ignoreCase = true)) return
 
-        val amount = parseAmount(combined) ?: return
+        val amount = parseAmount(combined)
         val lower = combined.lowercase()
-        if (OUTGOING_WORDS.none { lower.contains(it) }) return
+        val needsValue: Boolean
+        val finalAmount: Double
+        when {
+            amount != null && OUTGOING_WORDS.any { lower.contains(it) } -> {
+                needsValue = false
+                finalAmount = amount
+            }
+            amount == null && STRONG_OUTGOING_PHRASES.any { lower.contains(it) } -> {
+                needsValue = true
+                finalAmount = 0.0
+            }
+            else -> return // not enough signal either way — ignore rather than risk a false positive
+        }
 
         val description = extractRecipientName(combined) ?: "Pagamento Mercado Pago"
 
         NotificationDedup.markProcessed(applicationContext, sbn.key)
-        executor.execute { logDraftTransaction(description, amount, isIncome = false, detailText = combined) }
+        executor.execute {
+            logDraftTransaction(description, finalAmount, isIncome = false, detailText = combined, needsValue = needsValue)
+        }
     }
 
-    private fun logDraftTransaction(description: String, amount: Double, isIncome: Boolean, detailText: String) {
+    private fun logDraftTransaction(
+        description: String,
+        amount: Double,
+        isIncome: Boolean,
+        detailText: String,
+        needsValue: Boolean = false
+    ) {
         val userId = SupabaseBridge.userId(applicationContext) ?: return
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
             .format(java.util.Date())
@@ -179,7 +217,7 @@ class MpNotificationListenerService : NotificationListenerService() {
             put("date", today)
             put("type", if (isIncome) "entrada" else "saída")
             put("category", "A revisar")
-            put("description", description)
+            put("description", if (needsValue) "$description (valor a confirmar)" else description)
             put("value", amount)
             put("recurring", false)
             put("pontual", false)
@@ -187,13 +225,20 @@ class MpNotificationListenerService : NotificationListenerService() {
         }
 
         val insertedId = SupabaseBridge.insertTransaction(applicationContext, body) ?: return
-        showReviewNotification(insertedId, detailText, amount, isIncome)
+        showReviewNotification(insertedId, detailText, amount, isIncome, needsValue)
     }
 
     // A high-priority notification with an inline text-reply action — tapping
-    // the reply lets the user type the real name/category without opening
-    // the app, same gesture as replying to a text message.
-    private fun showReviewNotification(transactionId: String, rawText: String, amount: Double, isIncome: Boolean) {
+    // the reply lets the user type the real name/category (and, when the
+    // amount wasn't auto-detected, the value too) without opening the app,
+    // same gesture as replying to a text message.
+    private fun showReviewNotification(
+        transactionId: String,
+        rawText: String,
+        amount: Double,
+        isIncome: Boolean,
+        needsValue: Boolean = false
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = android.app.NotificationChannel(
                 CHANNEL_ID, "Lançamentos automáticos", android.app.NotificationManager.IMPORTANCE_HIGH
@@ -203,11 +248,12 @@ class MpNotificationListenerService : NotificationListenerService() {
         }
 
         val remoteInput = RemoteInput.Builder(REMOTE_INPUT_KEY)
-            .setLabel("Nome ou categoria")
+            .setLabel(if (needsValue) "Valor e nome (ex: 15 Mercado)" else "Nome ou categoria")
             .build()
 
         val replyIntent = Intent(this, ReplyReceiver::class.java).apply {
             putExtra(EXTRA_TRANSACTION_ID, transactionId)
+            putExtra(EXTRA_NEEDS_VALUE, needsValue)
         }
         val flags = PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val replyPendingIntent = PendingIntent.getBroadcast(
@@ -219,12 +265,22 @@ class MpNotificationListenerService : NotificationListenerService() {
         ).addRemoteInput(remoteInput).build()
 
         val verb = if (isIncome) "recebido" else "pago"
-        val valueStr = String.format(java.util.Locale("pt", "BR"), "R$ %.2f", amount)
+        val contentTitle = if (needsValue) {
+            "Previo: pagamento enviado (valor não identificado)"
+        } else {
+            val valueStr = String.format(java.util.Locale("pt", "BR"), "R$ %.2f", amount)
+            "Previo: $valueStr $verb lançado"
+        }
+        val contentText = if (needsValue) {
+            "Toque em \"Ajustar nome\" e diga o valor e o nome, ex: \"15 Mercado\"."
+        } else {
+            "Toque em \"Ajustar nome\" pra dizer o que foi, ou deixe \"A revisar\"."
+        }
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("Previo: $valueStr $verb lançado")
-            .setContentText("Toque em \"Ajustar nome\" pra dizer o que foi, ou deixe \"A revisar\".")
+            .setContentTitle(contentTitle)
+            .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(rawText))
             .addAction(action)
             .setAutoCancel(true)
