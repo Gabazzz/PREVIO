@@ -27,6 +27,7 @@ export async function initApp() {
     document.getElementById('screen-auth').style.display = 'flex';
     document.getElementById('screen-load-error').style.display = 'none';
     document.querySelector('.phone-viewport').style.display = 'none';
+    hideLoadingSplash();
     return;
   }
   document.getElementById('screen-auth').style.display = 'none';
@@ -37,9 +38,11 @@ export async function initApp() {
     // e arriscaria duplicar o saldo inicial). Mostra tela de erro com retry.
     document.querySelector('.phone-viewport').style.display = 'none';
     document.getElementById('screen-load-error').style.display = 'flex';
+    hideLoadingSplash();
     const btnRetry = document.getElementById('btn-retry-load');
     if (btnRetry) btnRetry.onclick = () => {
       document.getElementById('screen-load-error').style.display = 'none';
+      showLoadingSplash();
       initApp();
     };
     return;
@@ -55,6 +58,8 @@ export async function initApp() {
   updateOfflineBanner();
 
   if (transactions.length === 0) {
+    // A genuinely new account — the welcome/"COMEÇAR RADAR" step is only
+    // ever meant to be seen once, right here, never as a loading flash.
     DOM.screenOnboarding.style.display = 'flex';
     DOM.onboardingStep1.style.display = 'block';
     DOM.onboardingStep2.style.display = 'none';
@@ -64,4 +69,15 @@ export async function initApp() {
     DOM.screenOnboarding.style.display = 'none';
     processAndRenderAll();
   }
+  hideLoadingSplash();
+}
+
+function hideLoadingSplash() {
+  const el = document.getElementById('screen-loading');
+  if (el) el.style.display = 'none';
+}
+
+function showLoadingSplash() {
+  const el = document.getElementById('screen-loading');
+  if (el) el.style.display = 'flex';
 }
