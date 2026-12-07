@@ -39,10 +39,34 @@ categoria "A revisar" e mostra uma notificação própria com o botão
 atualiza sozinha. Se não mexer em nada, o lançamento continua lá como
 "A revisar", editável a qualquer hora dentro do app normalmente.
 
-## Ponto em aberto: nome do pacote do Mercado Pago
+## Descoberta importante: o Mercado Pago só notifica quando você RECEBE
 
-`MpNotificationListenerService.kt` escuta apenas notificações vindas dos
-pacotes Android listados em `MP_PACKAGE_CANDIDATES`:
+Confirmado num aparelho real: o app do Mercado Pago manda notificação do
+sistema quando você **recebe** um Pix ("Seu dinheiro já está disponível"),
+mas **não** manda nenhuma quando você **envia** um pagamento — nesse caso só
+chega um e-mail de confirmação.
+
+Por isso o `MpNotificationListenerService.kt` agora também escuta as
+notificações do **Gmail** (`com.google.android.gm`), só pra pegar e-mails do
+Mercado Pago com sinais claros de pagamento enviado ("foi enviado", "pago",
+"debitado", etc.) — e ignora de propósito qualquer e-mail que pareça ser
+sobre um recebimento, já que esse caso a notificação do próprio app já
+cobre (evita lançar a mesma movimentação duas vezes).
+
+Isso depende de duas coisas pro lado do e-mail funcionar:
+- As notificações do Gmail precisarem estar ativadas e configuradas pra
+  mostrar prévia do conteúdo (não só "X novas mensagens").
+- O formato do e-mail ter sido reconhecido só com um exemplo real (um Pix
+  pessoa-a-pessoa enviado). Outros tipos de pagamento (compra com QR code,
+  boleto, cartão) podem vir em um e-mail com texto diferente, ou nem gerar
+  e-mail — se algum desses não for capturado automaticamente, me manda o
+  texto completo da notificação do Gmail nesse caso (expande ela) que eu
+  ajusto o reconhecimento em `OUTGOING_WORDS` / `extractRecipientName()`.
+
+## Nome do pacote do Mercado Pago (confirmado)
+
+`MpNotificationListenerService.kt` escuta notificações vindas dos pacotes
+Android listados em `MP_PACKAGE_CANDIDATES`:
 
 ```kotlin
 val MP_PACKAGE_CANDIDATES = setOf(
@@ -51,13 +75,9 @@ val MP_PACKAGE_CANDIDATES = setOf(
 )
 ```
 
-Isso é uma suposição — ainda não foi confirmado num celular real. Se depois de
-ativar o acesso a notificações nada for lançado automaticamente ao fazer um
-Pix, o nome real do pacote precisa ser conferido:
-
-- **Sem ADB**: Configurações do Android → Apps → Mercado Pago → ícone de
-  informação/"sobre" costuma mostrar o nome do pacote; ou qualquer app de
-  "informações de apps instalados" da Play Store.
+O primeiro (`com.mercadopago.wallet`) já foi confirmado num celular real,
+batendo com o link da própria página do app na Play Store
+(`play.google.com/store/apps/details?id=com.mercadopago.wallet`).
 - **Com ADB** (`adb shell dumpsys notification` enquanto uma notificação do
   Mercado Pago estiver na tela, procurando a linha `pkg=`).
 

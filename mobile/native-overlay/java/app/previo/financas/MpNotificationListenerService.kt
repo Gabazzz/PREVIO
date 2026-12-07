@@ -15,20 +15,37 @@ import java.util.concurrent.Executors
 import java.util.regex.Pattern
 
 /**
- * Reads the Mercado Pago app's own push notifications the instant a payment
- * happens, and logs a draft transaction in Previo without the user opening
- * anything — exactly what makes this "automatic" instead of "a reminder to
- * go log it later".
+ * Reads two different notification sources to log a draft transaction the
+ * instant money moves, without the user opening anything:
+ *
+ * 1. Mercado Pago's own app notifications — reliable for money RECEIVED
+ *    (confirmed on a real device: MP pushes "Seu dinheiro já está
+ *    disponível" the moment a Pix lands), but MP does NOT push a system
+ *    notification when the user SENDS a payment from inside its own app —
+ *    only an email receipt arrives for that case (also confirmed on-device).
+ *
+ * 2. Gmail's notifications for that email receipt — used ONLY as a
+ *    fallback to catch outgoing payments, which is the gap MP's own app
+ *    leaves open. To avoid double-logging the same movement, only emails
+ *    with a clear "sent/paid" signal are used here; anything that looks
+ *    like a receipt confirmation is ignored on this path, since MP's app
+ *    notification already covers it.
  *
  * This only works once the user has granted "Notification access" to Previo
  * in Android Settings (see AuthBridgePlugin.openNotificationAccessSettings) —
  * there is no way to ask for this permission from inside the app itself.
  *
- * IMPORTANT: Mercado Pago's Android package name is assumed below as
- * `com.mercadopago.wallet`. If notifications aren't being picked up, the
- * real package name needs confirming (Settings > Apps > Mercado Pago, or
- * `adb shell dumpsys notification` while a notification is showing) and
- * MP_PACKAGE_CANDIDATES updated accordingly.
+ * Mercado Pago's Android package name was confirmed on a real device as
+ * `com.mercadopago.wallet` (matches the Play Store listing's `id=` param).
+ * `com.mercadolibre.android.wallet` is kept as a fallback in case a
+ * different build/region ships under that name instead.
+ *
+ * KNOWN LIMITATION: the Gmail-based path only recognizes the email format
+ * seen so far for a person-to-person Pix sent ("Seu Pix foi enviado...").
+ * Other outgoing movements (QR code purchases, boleto payments, card
+ * purchases) may arrive in a differently worded email, or not at all — if
+ * those aren't being captured, the parsing/keyword list below needs an
+ * example of that email's text to extend it.
  */
 class MpNotificationListenerService : NotificationListenerService() {
 
@@ -37,6 +54,7 @@ class MpNotificationListenerService : NotificationListenerService() {
             "com.mercadopago.wallet",
             "com.mercadolibre.android.wallet"
         )
+        const val GMAIL_PACKAGE = "com.google.android.gm"
 
         const val CHANNEL_ID = "previo_auto_launch"
         const val EXTRA_TRANSACTION_ID = "transaction_id"
@@ -44,6 +62,26 @@ class MpNotificationListenerService : NotificationListenerService() {
 
         // Matches "R$ 1.234,56", "R$1,20", "R$ 65" etc.
         private val AMOUNT_PATTERN = Pattern.compile("R\\$\\s?([0-9]{1,3}(?:\\.[0-9]{3})*(?:,[0-9]{2})?)")
+
+        // A date/time line like "Segunda-feira, 07 de dezembro de 2026, às
+        // 00:14:16." reliably separates the transaction summary from the
+        // recipient's name in Mercado Pago's Pix-sent email — used as an
+        // anchor to pull that name out for the transaction description.
+        private val DATE_LINE_PATTERN = Pattern.compile(
+            "(?i)(segunda|terça|quarta|quinta|sexta|sábado|domingo)-feira|\\d{1,2}:\\d{2}:\\d{2}"
+        )
+        private val NON_NAME_LINE_PREFIXES = listOf(
+            "cpf", "cnpj", "banco", "agência", "agencia", "número da conta",
+            "numero da conta", "tipo:", "conta corrente", "conta poupança"
+        )
+
+        private val OUTGOING_WORDS = listOf(
+            "foi enviado", "enviado", "pagamento realizado", "compra aprovada",
+            "pago", "debitado", "transferência enviada"
+        )
+        private val INCOME_WORDS = listOf(
+            "recebeu", "recebido", "depositou", "creditado", "disponível", "caiu"
+        )
 
         private fun parseAmount(raw: String): Double? {
             val m = AMOUNT_PATTERN.matcher(raw)
@@ -54,31 +92,84 @@ class MpNotificationListenerService : NotificationListenerService() {
             return normalized.toDoubleOrNull()
         }
 
+        // Used only for the Mercado Pago app's own notifications. Checks both
+        // directions explicitly (rather than just "does it mention receiving")
+        // since a notification could in principle mention both the receiving
+        // and a running balance, etc. — an explicit outgoing signal wins.
         private fun looksLikeIncome(raw: String): Boolean {
             val lower = raw.lowercase()
-            return lower.contains("recebeu") || lower.contains("recebido")
+            val hasOutgoing = OUTGOING_WORDS.any { lower.contains(it) }
+            val hasIncome = INCOME_WORDS.any { lower.contains(it) }
+            return hasIncome && !hasOutgoing
+        }
+
+        private fun extractRecipientName(text: String): String? {
+            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val dateLineIdx = lines.indexOfFirst { DATE_LINE_PATTERN.matcher(it).find() }
+            if (dateLineIdx == -1 || dateLineIdx + 1 >= lines.size) return null
+            val candidate = lines[dateLineIdx + 1]
+            val candidateLower = candidate.lowercase()
+            if (NON_NAME_LINE_PREFIXES.any { candidateLower.startsWith(it) }) return null
+            return candidate
+        }
+
+        private fun extractCombinedText(sbn: StatusBarNotification): String {
+            val extras = sbn.notification.extras
+            val parts = mutableListOf<String>()
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.let { parts += it }
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.let { parts += it }
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.let { parts += it }
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.let { parts += it }
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { parts += it.toString() }
+            return parts.joinToString("\n").trim()
         }
     }
 
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in MP_PACKAGE_CANDIDATES) return
         if (!SupabaseBridge.hasSession(applicationContext)) return // not logged in on this device yet
+        if (NotificationDedup.alreadyProcessed(applicationContext, sbn.key)) return
 
-        val extras = sbn.notification.extras
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val combined = "$title $text".trim()
+        when (sbn.packageName) {
+            in MP_PACKAGE_CANDIDATES -> handleMpAppNotification(sbn)
+            GMAIL_PACKAGE -> handleGmailNotification(sbn)
+            else -> return
+        }
+    }
+
+    private fun handleMpAppNotification(sbn: StatusBarNotification) {
+        val combined = extractCombinedText(sbn)
         if (combined.isBlank()) return
-
         val amount = parseAmount(combined) ?: return // not a transaction notification (e.g. a marketing push)
         val isIncome = looksLikeIncome(combined)
 
-        executor.execute { logDraftTransaction(combined, amount, isIncome) }
+        NotificationDedup.markProcessed(applicationContext, sbn.key)
+        executor.execute { logDraftTransaction(combined, amount, isIncome, combined) }
     }
 
-    private fun logDraftTransaction(rawText: String, amount: Double, isIncome: Boolean) {
+    // Fallback path for payments SENT from the Mercado Pago app, which (as
+    // confirmed on a real device) doesn't push its own notification for
+    // that case — only an email receipt arrives. Only acts on a clear
+    // outgoing signal; anything else (including a receiving confirmation
+    // that might also arrive by email) is ignored here to avoid duplicating
+    // what handleMpAppNotification() already logged.
+    private fun handleGmailNotification(sbn: StatusBarNotification) {
+        val combined = extractCombinedText(sbn)
+        if (combined.isBlank()) return
+        if (!combined.contains("mercado pago", ignoreCase = true)) return
+
+        val amount = parseAmount(combined) ?: return
+        val lower = combined.lowercase()
+        if (OUTGOING_WORDS.none { lower.contains(it) }) return
+
+        val description = extractRecipientName(combined) ?: "Pagamento Mercado Pago"
+
+        NotificationDedup.markProcessed(applicationContext, sbn.key)
+        executor.execute { logDraftTransaction(description, amount, isIncome = false, detailText = combined) }
+    }
+
+    private fun logDraftTransaction(description: String, amount: Double, isIncome: Boolean, detailText: String) {
         val userId = SupabaseBridge.userId(applicationContext) ?: return
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
             .format(java.util.Date())
@@ -88,7 +179,7 @@ class MpNotificationListenerService : NotificationListenerService() {
             put("date", today)
             put("type", if (isIncome) "entrada" else "saída")
             put("category", "A revisar")
-            put("description", rawText)
+            put("description", description)
             put("value", amount)
             put("recurring", false)
             put("pontual", false)
@@ -96,7 +187,7 @@ class MpNotificationListenerService : NotificationListenerService() {
         }
 
         val insertedId = SupabaseBridge.insertTransaction(applicationContext, body) ?: return
-        showReviewNotification(insertedId, rawText, amount, isIncome)
+        showReviewNotification(insertedId, detailText, amount, isIncome)
     }
 
     // A high-priority notification with an inline text-reply action — tapping
