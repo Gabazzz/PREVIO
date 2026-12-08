@@ -3,6 +3,15 @@
    ========================================================================== */
 
 :root {
+  /* Safe-area insets — 0px in a regular browser tab, but non-zero inside the
+     native Android shell (Capacitor 9 draws edge-to-edge behind the status
+     bar/notch and the gesture nav bar by default), so content that's pinned
+     to the top or bottom needs this padding to not get covered by them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
   --bg-primary: #030509;
   --bg-card: #080c16;
   --bg-card-2: #0d1322;
@@ -51,6 +60,11 @@ body {
   position: relative;
   overflow: hidden;
   box-shadow: none;
+  /* Absolutely-positioned children with top/bottom: 0 (.bottom-nav,
+     .view-onboarding) sit inside this padding box, so this alone keeps the
+     header, the bottom nav and the onboarding overlay clear of the status
+     bar/notch and the gesture nav bar inside the native app. */
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
 @media (min-width: 500px) {
@@ -292,6 +306,16 @@ body {
   height: 80px;
   margin-bottom: 16px;
   filter: drop-shadow(0 0 20px rgba(0, 255, 168, 0.4));
+}
+
+/* Used only on the startup loading splash — a slow sweep to read as "still
+   working", not a static logo that could be mistaken for stalled. */
+@keyframes previo-loading-sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.loading-spin {
+  animation: previo-loading-sweep 2.2s linear infinite;
 }
 
 .onboarding-title {
@@ -1975,6 +1999,10 @@ input:checked + .slider:before {
 .icon-btn:active {
   transform: scale(0.92);
   color: var(--text-primary);
+}
+
+.icon-btn.is-refreshing svg {
+  animation: previo-loading-sweep 0.7s linear infinite;
 }
 
 .settings-account-email {

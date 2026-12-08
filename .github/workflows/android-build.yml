@@ -1,0 +1,74 @@
+name: Android build (Previo)
+
+# Builds the native Android wrapper (Capacitor) around the existing PWA.
+# Runs entirely in CI because the Capacitor CLI needs Node >=24 and the
+# Android SDK, neither of which is available in the dev sandbox used to
+# write this code. The android/ project itself is NOT committed to the
+# repo — `cap add android` regenerates it fresh every run, and
+# scripts/patch_android_project.py (idempotent) drops in Previo's custom
+# native code (notification listener, auth bridge) and wires it up.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/android-build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Generate app launcher icons from Previo's brand assets
+        run: npx @capacitor/assets generate --android
+
+      - name: Sync web assets into the Android project
+        run: npx cap sync android
+
+      - name: Patch in Previo's native auto-capture code
+        run: python3 scripts/patch_android_project.py
+
+      - name: Grant execute permission to gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: previo-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

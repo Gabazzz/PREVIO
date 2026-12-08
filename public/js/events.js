@@ -12,10 +12,11 @@ import {
 import { openAISheet } from './ai-entry.js';
 import { renderLaunchesList, runSimulation } from './render.js';
 import { handleApplyDateFilter } from './date-filter.js';
-import { handleHardReset, submitOnboardingData } from './data.js';
+import { handleHardReset, submitOnboardingData, handleManualRefresh } from './data.js';
 import {
   openSettingsModal, setCategoryManagementType,
-  handleAddCategory, handleNotificationsToggle
+  handleAddCategory, handleNotificationsToggle,
+  handleAutoCaptureSettingsClick
 } from './settings.js';
 import { logout } from './auth.js';
 
@@ -162,6 +163,7 @@ export function setupEventListeners() {
 
   // Settings sheet
   DOM.btnOpenSettings.addEventListener('click', openSettingsModal);
+  DOM.btnRefreshData.addEventListener('click', handleManualRefresh);
   DOM.btnSettingsClose.addEventListener('click', () => {
     DOM.modalSettings.classList.remove('active');
   });
@@ -179,4 +181,9 @@ export function setupEventListeners() {
 
   // Settings — proactive notifications toggle
   DOM.settingsNotificationsToggle.addEventListener('change', handleNotificationsToggle);
+
+  // Settings — automatic capture (native Android only)
+  if (DOM.btnAutoCaptureSettings) {
+    DOM.btnAutoCaptureSettings.addEventListener('click', handleAutoCaptureSettingsClick);
+  }
 }

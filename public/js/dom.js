@@ -116,6 +116,8 @@ export const DOM = {
   offlineBanner: document.getElementById('offline-banner'),
   offlineBannerText: document.getElementById('offline-banner-text'),
 
+  btnRefreshData: document.getElementById('btn-refresh-data'),
+
   // Settings
   btnOpenSettings: document.getElementById('btn-open-settings'),
   modalSettings: document.getElementById('modal-settings'),
@@ -137,6 +139,11 @@ export const DOM = {
   // Settings — notifications
   settingsNotificationsToggle: document.getElementById('settings-notifications-toggle'),
   settingsNotificationsStatus: document.getElementById('settings-notifications-status'),
+
+  // Settings — automatic capture (native Android only)
+  settingsAutoCaptureSection: document.getElementById('settings-auto-capture-section'),
+  settingsAutoCaptureStatus: document.getElementById('settings-auto-capture-status'),
+  btnAutoCaptureSettings: document.getElementById('btn-auto-capture-settings'),
 
   // Analysis — autonomy history chart
   analysisAutonomyChart: document.getElementById('analysis-autonomy-chart'),

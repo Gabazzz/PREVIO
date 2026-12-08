@@ -99,6 +99,26 @@ export async function saveData() {
   // Não faz nada — salvar é feito individualmente por operação
 }
 
+// Manual refresh (header button) — lets the user pull in anything logged
+// elsewhere (e.g. the native Android app's automatic Mercado Pago capture)
+// without navigating away and back, which was previously the only thing
+// that forced a reload.
+export async function handleManualRefresh() {
+  if (DOM.btnRefreshData.classList.contains('is-refreshing')) return; // already running
+  DOM.btnRefreshData.classList.add('is-refreshing');
+  try {
+    const loaded = await loadData();
+    if (!loaded) {
+      alert('Não deu pra atualizar agora — confira sua conexão e tente de novo.');
+      return;
+    }
+    populateMonthSelector();
+    processAndRenderAll();
+  } finally {
+    DOM.btnRefreshData.classList.remove('is-refreshing');
+  }
+}
+
 // Recurring Transactions Engine
 // -----------------------------------------------------------------------------
 // A "recorrente" transaction was previously just a boolean flag on a single row —

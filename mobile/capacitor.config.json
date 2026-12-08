@@ -1,0 +1,9 @@
+{
+  "appId": "app.previo.financas",
+  "appName": "Previo",
+  "webDir": "../public",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false
+  }
+}
