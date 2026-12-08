@@ -2001,6 +2001,10 @@ input:checked + .slider:before {
   color: var(--text-primary);
 }
 
+.icon-btn.is-refreshing svg {
+  animation: previo-loading-sweep 0.7s linear infinite;
+}
+
 .settings-account-email {
   font-size: 0.8rem;
   color: var(--text-muted);

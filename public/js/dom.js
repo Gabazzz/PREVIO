@@ -116,6 +116,8 @@ export const DOM = {
   offlineBanner: document.getElementById('offline-banner'),
   offlineBannerText: document.getElementById('offline-banner-text'),
 
+  btnRefreshData: document.getElementById('btn-refresh-data'),
+
   // Settings
   btnOpenSettings: document.getElementById('btn-open-settings'),
   modalSettings: document.getElementById('modal-settings'),

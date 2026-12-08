@@ -12,7 +12,7 @@ import {
 import { openAISheet } from './ai-entry.js';
 import { renderLaunchesList, runSimulation } from './render.js';
 import { handleApplyDateFilter } from './date-filter.js';
-import { handleHardReset, submitOnboardingData } from './data.js';
+import { handleHardReset, submitOnboardingData, handleManualRefresh } from './data.js';
 import {
   openSettingsModal, setCategoryManagementType,
   handleAddCategory, handleNotificationsToggle,
@@ -163,6 +163,7 @@ export function setupEventListeners() {
 
   // Settings sheet
   DOM.btnOpenSettings.addEventListener('click', openSettingsModal);
+  DOM.btnRefreshData.addEventListener('click', handleManualRefresh);
   DOM.btnSettingsClose.addEventListener('click', () => {
     DOM.modalSettings.classList.remove('active');
   });
