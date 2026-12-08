@@ -63,6 +63,25 @@ Isso depende de duas coisas pro lado do e-mail funcionar:
   texto completo da notificação do Gmail nesse caso (expande ela) que eu
   ajusto o reconhecimento em `OUTGOING_WORDS` / `extractRecipientName()`.
 
+## Ícone do app
+
+O ícone que aparece na tela inicial do Android é gerado automaticamente no
+build a partir do ícone oficial do Previo (`public/icon.svg`). Os arquivos-
+fonte ficam em `mobile/resources/`:
+
+- `icon.png` — ícone completo (fundo + símbolo), usado como fallback em
+  versões antigas do Android.
+- `icon-foreground.png` / `icon-background.png` — camadas separadas usadas
+  pelo "ícone adaptativo" do Android (permite o sistema aplicar formatos
+  diferentes — círculo, quadrado arredondado, etc. — sem cortar o símbolo).
+
+O workflow roda `npx @capacitor/assets generate --android` logo depois de
+`cap add android`, que lê esses três arquivos e gera todos os tamanhos/
+densidades de ícone que o Android precisa. Pra trocar o ícone no futuro,
+basta substituir os arquivos em `mobile/resources/` (mantendo os nomes e o
+tamanho mínimo de 1024x1024) e rodar o build de novo — não precisa mexer no
+workflow.
+
 ## Nome do pacote do Mercado Pago (confirmado)
 
 `MpNotificationListenerService.kt` escuta notificações vindas dos pacotes

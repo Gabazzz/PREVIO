@@ -50,6 +50,9 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Generate app launcher icons from Previo's brand assets
+        run: npx @capacitor/assets generate --android
+
       - name: Sync web assets into the Android project
         run: npx cap sync android
 
