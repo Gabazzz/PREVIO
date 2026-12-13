@@ -327,3 +327,24 @@ export async function handleHardReset() {
   localStorage.clear();
   location.reload();
 }
+
+// Manual refresh (top-right header button) — re-fetches transactions from
+// Supabase and re-renders the current screen without a full page reload.
+export async function refreshData() {
+  const btn = DOM.btnRefreshData;
+  const icon = btn ? btn.querySelector('svg') : null;
+  if (btn) btn.disabled = true;
+  if (icon) icon.classList.add('spinning');
+
+  const ok = await loadData();
+
+  if (ok) {
+    populateMonthSelector();
+    processAndRenderAll();
+  } else {
+    alert('Não foi possível atualizar agora. Verifique sua conexão e tente novamente.');
+  }
+
+  if (icon) icon.classList.remove('spinning');
+  if (btn) btn.disabled = false;
+}

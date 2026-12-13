@@ -13,23 +13,30 @@ import { setupOfflineListeners, updateOfflineBanner } from './offline-ui.js';
 
 export async function initApp() {
   document.getElementById('screen-reset-password').style.display = 'none';
+  document.getElementById('screen-auth').style.display = 'none';
+  document.getElementById('screen-load-error').style.display = 'none';
+  document.querySelector('.phone-viewport').style.display = 'none';
+
+  // Tela de loading: cobre a tela inteira enquanto checamos a sessão e
+  // buscamos os dados. Evita que o usuário veja o overlay de onboarding
+  // (ou qualquer outra tela) piscar antes de sabermos o que realmente mostrar.
+  const screenLoading = document.getElementById('screen-loading');
+  screenLoading.style.display = 'flex';
 
   // getCurrentUser() falls back to the locally persisted session when there's
   // no network, so a logged-in user reopening the app offline still gets in.
   const user = await getCurrentUser();
   if (!user) {
+    screenLoading.style.display = 'none';
     document.getElementById('screen-auth').style.display = 'flex';
-    document.getElementById('screen-load-error').style.display = 'none';
-    document.querySelector('.phone-viewport').style.display = 'none';
     return;
   }
-  document.getElementById('screen-auth').style.display = 'none';
 
   const loaded = await loadData();
   if (!loaded) {
     // Falha de rede/Supabase: NUNCA tratar como "usuário novo" (mostraria onboarding
     // e arriscaria duplicar o saldo inicial). Mostra tela de erro com retry.
-    document.querySelector('.phone-viewport').style.display = 'none';
+    screenLoading.style.display = 'none';
     document.getElementById('screen-load-error').style.display = 'flex';
     const btnRetry = document.getElementById('btn-retry-load');
     if (btnRetry) btnRetry.onclick = () => {
@@ -39,7 +46,7 @@ export async function initApp() {
     return;
   }
 
-  document.getElementById('screen-load-error').style.display = 'none';
+  screenLoading.style.display = 'none';
   document.querySelector('.phone-viewport').style.display = 'flex';
 
   setupEventListeners();

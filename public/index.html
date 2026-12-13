@@ -96,11 +96,30 @@
     <button id="btn-retry-load" style="padding:0.75rem 1.5rem; background:#00ffa8; border:none; border-radius:10px; color:#020617; font-weight:700; font-family:'Space Grotesk',sans-serif; font-size:0.85rem; cursor:pointer;">TENTAR NOVAMENTE</button>
   </div>
 
+  <!-- Tela de Carregamento (sessão já logada, buscando dados no Supabase) -->
+  <div id="screen-loading" style="display:none; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; padding:2rem; background:#020617; text-align:center;">
+    <svg class="onboarding-logo" viewBox="0 0 512 512" style="width:64px; height:64px; margin-bottom:20px;">
+      <circle cx="256" cy="256" r="190" fill="none" stroke="#00ffa8" stroke-width="3" stroke-dasharray="10 8" opacity="0.3"/>
+      <circle cx="256" cy="256" r="130" fill="none" stroke="#00ffa8" stroke-width="2" stroke-dasharray="5 5" opacity="0.4"/>
+      <circle cx="256" cy="256" r="70" fill="none" stroke="#00ffa8" stroke-width="1.5" opacity="0.6"/>
+      <line x1="256" y1="40" x2="256" y2="472" stroke="#00ffa8" stroke-width="1.5" stroke-dasharray="8 6" opacity="0.3"/>
+      <line x1="40" y1="256" x2="472" y2="256" stroke="#00ffa8" stroke-width="1.5" stroke-dasharray="8 6" opacity="0.3"/>
+      <path d="M 256 256 L 390 122 A 190 190 0 0 0 256 66 Z" fill="#00ffa8" fill-opacity="0.15"/>
+      <line x1="256" y1="256" x2="390" y2="122" stroke="#00ffa8" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <div class="ai-loading" style="justify-content:center;">
+      <div class="ai-loading-dot"></div>
+      <div class="ai-loading-dot"></div>
+      <div class="ai-loading-dot"></div>
+      <span class="ai-loading-text">Sincronizando seu radar...</span>
+    </div>
+  </div>
+
   <!-- Main Viewport Container -->
-  <div class="phone-viewport">
+  <div class="phone-viewport" style="display:none;">
     
     <!-- Onboarding Screen (Overlay) -->
-    <div id="screen-onboarding" class="view-onboarding">
+    <div id="screen-onboarding" class="view-onboarding" style="display:none;">
       <!-- SVG Radar Icon -->
       <svg class="onboarding-logo" viewBox="0 0 512 512">
         <circle cx="256" cy="256" r="190" fill="none" stroke="#00ffa8" stroke-width="3" stroke-dasharray="10 8" opacity="0.3"/>
@@ -211,6 +230,10 @@
           <span id="system-status-dot" class="pulse-dot"></span>
           <span id="system-status-text">Radar Ativo</span>
         </div>
+
+        <button id="btn-refresh-data" class="icon-btn" aria-label="Atualizar dados">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        </button>
 
         <button id="btn-open-settings" class="icon-btn" aria-label="Configurações">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
