@@ -93,6 +93,13 @@ export function processAndRenderAll() {
   renderDashboardData();
   renderDashboardChart();
 
+  // Mantém a lista de Lançamentos em dia sempre que os dados mudam (edição,
+  // exclusão, sync, refresh) — antes só era re-renderizada ao trocar de aba
+  // ou de filtro, então um lançamento excluído continuava visível na lista
+  // até o usuário navegar pra outro lugar e voltar. A própria função já
+  // ignora a chamada quando a view atual não é 'launches'.
+  renderLaunchesList();
+
   logAutonomySnapshot(stats.daysRemaining);
   checkAndNotify(stats);
 

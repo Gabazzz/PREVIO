@@ -18,6 +18,7 @@ import {
 } from './offline.js';
 import { updateOfflineBanner } from './offline-ui.js';
 import { enviarParaPartus } from './partus-bridge.js';
+import { markRecurringOccurrenceSkipped } from './data.js';
 
 let selectedCategory = '';
 
@@ -197,6 +198,15 @@ export async function handleModalSubmit() {
 export async function handleModalDelete() {
   if (activeEditId) {
     if (confirm('Tem certeza que deseja excluir este lançamento?')) {
+      const txBeingDeleted = transactions.find(t => t.id === activeEditId);
+
+      // Se for um lançamento recorrente, marca o mês dele como "pulado" de
+      // propósito — senão o gerador de ocorrências recria a mesma ocorrência
+      // sozinho no próximo load/refresh, achando que ela está em atraso.
+      if (txBeingDeleted && txBeingDeleted.recurring) {
+        markRecurringOccurrenceSkipped(txBeingDeleted);
+      }
+
       if (isTempId(activeEditId)) {
         queueDelete(activeEditId); // just drops the still-pending insert
       } else if (isOnline()) {

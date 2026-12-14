@@ -10,6 +10,7 @@ export const CATEGORY_GOALS_KEY = 'previo_category_goals';
 export const AUTONOMY_HISTORY_KEY = 'previo_autonomy_history';
 export const NOTIFICATIONS_ENABLED_KEY = 'previo_notifications_enabled';
 export const NOTIFICATION_STATE_KEY = 'previo_notification_state';
+export const SKIPPED_RECURRING_KEY = 'previo_skipped_recurring_months';
 
 // Available Categories
 export const CATEGORIES = {

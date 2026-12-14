@@ -4,7 +4,7 @@
 
 import { supabase, getCurrentUser } from './supabase-client.js';
 import { DOM } from './dom.js';
-import { FILTER_STORAGE_KEY } from './constants.js';
+import { FILTER_STORAGE_KEY, SKIPPED_RECURRING_KEY } from './constants.js';
 import { getLocalDateStr } from './utils.js';
 import {
   transactions, setTransactions,
@@ -146,6 +146,42 @@ function nthBusinessDayOfMonth(year, month, n) {
   return fallback;
 }
 
+// --- Recorrências puladas ---------------------------------------------------
+// Excluir a ocorrência de um lançamento recorrente do mês atual (ex.: "esse mês
+// não vou guardar na reserva de emergência") não deve fazer o gerador de
+// ocorrências abaixo recriá-la automaticamente no próximo load/refresh — ele
+// só enxerga "não existe lançamento desse mês pra essa série" e assume que
+// está em atraso. Guardamos aqui, por série + mês, que aquela ocorrência foi
+// deliberadamente removida, pra ser tratada como "já resolvida" (não gerar de
+// novo), sem impedir os meses seguintes de serem gerados normalmente.
+function seriesKeyFor(t) {
+  return `${t.type}|${t.category}|${t.description}`;
+}
+
+function getSkippedRecurringMonths() {
+  try {
+    const raw = localStorage.getItem(SKIPPED_RECURRING_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function markRecurringOccurrenceSkipped(tx) {
+  if (!tx || !tx.recurring) return;
+  const entry = `${seriesKeyFor(tx)}::${tx.date.slice(0, 7)}`;
+  const skipped = getSkippedRecurringMonths();
+  if (!skipped.includes(entry)) {
+    skipped.push(entry);
+    try {
+      localStorage.setItem(SKIPPED_RECURRING_KEY, JSON.stringify(skipped));
+    } catch (e) {
+      console.warn('[markRecurringOccurrenceSkipped] Falha ao salvar:', e);
+    }
+  }
+}
+
 async function generateDueRecurringOccurrences() {
   const recurringTxs = transactions.filter(t => t.recurring);
   if (recurringTxs.length === 0) return;
@@ -156,9 +192,11 @@ async function generateDueRecurringOccurrences() {
   // Group into series by identity (same type + category + description = same bill)
   const seriesMap = {};
   recurringTxs.forEach(t => {
-    const key = `${t.type}|${t.category}|${t.description}`;
+    const key = seriesKeyFor(t);
     (seriesMap[key] = seriesMap[key] || []).push(t);
   });
+
+  const skippedEntries = new Set(getSkippedRecurringMonths());
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -168,7 +206,7 @@ async function generateDueRecurringOccurrences() {
 
   const toInsert = [];
 
-  Object.values(seriesMap).forEach(series => {
+  Object.entries(seriesMap).forEach(([seriesKey, series]) => {
     series.sort((a, b) => new Date(b.date) - new Date(a.date));
     const template = series[0];
     const templateDate = new Date(template.date + 'T00:00:00');
@@ -202,6 +240,7 @@ async function generateDueRecurringOccurrences() {
 
       const monthKey = `${cursorYear}-${String(cursorMonth + 1).padStart(2, '0')}`;
       if (existingMonths.has(monthKey)) continue;
+      if (skippedEntries.has(`${seriesKey}::${monthKey}`)) continue;
 
       toInsert.push({
         user_id: user.id,
